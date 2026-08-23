@@ -25,7 +25,7 @@ type virtioGso struct {
 
 var errBuffDrained = errors.New("buffer already drained")
 
-func NewVirtioGso() *virtioGso {
+func newVirtioGso() *virtioGso {
 	buf := make([]byte, 0, maxOffloadSize)
 	return &virtioGso{buffer: buf, offset: maxPacketLen}
 }

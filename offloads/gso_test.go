@@ -49,7 +49,7 @@ func makeVntBuf(vhdr net.VirtioNetHdr, packet []byte) []byte {
 }
 
 func TestNewVirtioGso(t *testing.T) {
-	p := NewVirtioGso()
+	p := newVirtioGso()
 	if cap(p.buffer) != maxOffloadSize {
 		t.Fatalf("expected capacity %d, got %d", maxOffloadSize, cap(p.buffer))
 	}
@@ -295,7 +295,7 @@ func TestProcessGso_Errors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := NewVirtioGso()
+			p := newVirtioGso()
 			p.buffer = makeVntBuf(tt.vhdr, tt.packet)
 
 			defer func() {
@@ -321,7 +321,7 @@ func TestProcessGso_Errors(t *testing.T) {
 
 func TestCopyGsoPackets(t *testing.T) {
 	t.Run("IPv4 TCP Splitting Success", func(t *testing.T) {
-		p := NewVirtioGso()
+		p := newVirtioGso()
 
 		// Construct 100 bytes: 20 (IP) + 20 (TCP) + 60 (Data)
 		pkt := make([]byte, 100)
@@ -368,7 +368,7 @@ func TestCopyGsoPackets(t *testing.T) {
 	})
 
 	t.Run("IPv6 UDP Splitting Success", func(t *testing.T) {
-		p := NewVirtioGso()
+		p := newVirtioGso()
 
 		// 40 (IPv6) + 8 (UDP) + 50 (Data)
 		pkt := make([]byte, 98)
@@ -399,7 +399,7 @@ func TestCopyGsoPackets(t *testing.T) {
 	})
 
 	t.Run("Short Buffer Scenarios", func(t *testing.T) {
-		p := NewVirtioGso()
+		p := newVirtioGso()
 		pkt := make([]byte, 100) // 40 header + 60 payload
 		p.buffer = makeVntBuf(net.VirtioNetHdr{}, pkt)
 		p.header = net.VirtioNetHdr{HdrLen: 40, GsoSize: 40}
@@ -425,7 +425,7 @@ func TestCopyGsoPackets(t *testing.T) {
 	})
 
 	t.Run("Already Drained", func(t *testing.T) {
-		p := NewVirtioGso()
+		p := newVirtioGso()
 		p.buffer = makeVntBuf(net.VirtioNetHdr{}, make([]byte, 50))
 		p.offset = 100 // Exceeds packet length
 		_, err := p.copyGsoPackets(make([]byte, 100))
@@ -437,7 +437,7 @@ func TestCopyGsoPackets(t *testing.T) {
 
 func TestCopyNonGsoPacket(t *testing.T) {
 	t.Run("With Checksum Offload", func(t *testing.T) {
-		p := NewVirtioGso()
+		p := newVirtioGso()
 		pkt := make([]byte, 30)
 		p.buffer = makeVntBuf(net.VirtioNetHdr{}, pkt)
 		p.header = net.VirtioNetHdr{
@@ -457,7 +457,7 @@ func TestCopyNonGsoPacket(t *testing.T) {
 	})
 
 	t.Run("Short Buffer", func(t *testing.T) {
-		p := NewVirtioGso()
+		p := newVirtioGso()
 		p.buffer = makeVntBuf(net.VirtioNetHdr{}, make([]byte, 30))
 		_, err := p.copyPacket(make([]byte, 10))
 		if err != tcpip.ErrShortBuffer {
@@ -475,7 +475,7 @@ func TestRecv(t *testing.T) {
 	defer w.Close()
 
 	t.Run("Drained Buffer returns Drained Error", func(t *testing.T) {
-		p := NewVirtioGso()
+		p := newVirtioGso()
 		_, err := p.copyPackets(make([]byte, 10))
 		if err != errBuffDrained {
 			t.Fatalf("expected errBuffDrained")
@@ -483,7 +483,7 @@ func TestRecv(t *testing.T) {
 	})
 
 	t.Run("Short Read from File", func(t *testing.T) {
-		p := NewVirtioGso()
+		p := newVirtioGso()
 		go func() { w.Write([]byte{0x01, 0x02}) }()
 
 		defer func() {
@@ -501,7 +501,7 @@ func TestRecv(t *testing.T) {
 	})
 
 	t.Run("Successful Read and Full Process", func(t *testing.T) {
-		p := NewVirtioGso()
+		p := newVirtioGso()
 
 		// Create a valid VIRTIO_NET_HDR_GSO_NONE packet
 		vhdr := net.VirtioNetHdr{GsoType: net.VirtioNetHdrGsoNone}
@@ -523,7 +523,7 @@ func TestRecv(t *testing.T) {
 	})
 
 	t.Run("File Read Error", func(t *testing.T) {
-		p := NewVirtioGso()
+		p := newVirtioGso()
 		pr, pw, _ := os.Pipe()
 		pw.Close() // EOF
 		_, err := p.recv(pr, make([]byte, 100))
@@ -533,7 +533,7 @@ func TestRecv(t *testing.T) {
 	})
 
 	t.Run("copyPackets returns non-Drained error directly", func(t *testing.T) {
-		p := NewVirtioGso()
+		p := newVirtioGso()
 		// Setup pending payload
 		p.buffer = makeVntBuf(net.VirtioNetHdr{GsoType: net.VirtioNetHdrGsoNone}, make([]byte, 20))
 
@@ -545,7 +545,7 @@ func TestRecv(t *testing.T) {
 	})
 
 	t.Run("processGso Error triggers panic", func(t *testing.T) {
-		p := NewVirtioGso()
+		p := newVirtioGso()
 
 		// Create a deliberately invalid packet (bad IPv4 length to fail processGso)
 		vhdr := net.VirtioNetHdr{GsoType: net.VirtioNetHdrGsoNone}

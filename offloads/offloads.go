@@ -40,7 +40,7 @@ func NewOffloads(device *os.File) (io.ReadWriteCloser, error) {
 	offloads := new(offloads)
 	offloads.device = device
 	offloads.gro = newVirtioGro(udpEnabled)
-	offloads.gso = NewVirtioGso()
+	offloads.gso = newVirtioGso()
 	return offloads, nil
 }
 
