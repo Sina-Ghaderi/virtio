@@ -22,7 +22,11 @@ type offloads struct {
 func (p *offloads) Read(b []byte) (int, error)  { return p.gso.recv(p.device, b) }
 func (p *offloads) Write(b []byte) (int, error) { return p.gro.send(p.device, b) }
 
-func NewOffloads(device *os.File) (io.ReadWriter, error) {
+func (p *offloads) Close() error {
+	return p.device.Close()
+}
+
+func NewOffloads(device *os.File) (io.ReadWriteCloser, error) {
 
 	if err := setNetHdrSize(device); err != nil {
 		return nil, fmt.Errorf("set virtio nethdr size: %w", err)
