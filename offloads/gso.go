@@ -43,18 +43,22 @@ func (p *virtioGso) recv(f *os.File, b []byte) (int, error) {
 	}
 
 	if n < net.VirtioNetHdrLen {
-		panic(fmt.Sprintf(
+		return 0, fmt.Errorf(
 			"short read of virtio header: got %d bytes, want at least %d",
 			n, net.VirtioNetHdrLen,
-		))
+		)
 	}
 
 	p.buffer = p.buffer[:n]
-	p.processGso()
+	if err = p.processGso(); err != nil {
+		p.buffer = p.buffer[:0]
+		return 0, err
+	}
 
 	n, err = p.copyPackets(b)
 	if err == errBuffDrained {
-		panic("virtio GSO buffer drained after successful read")
+		return 0,
+			errors.New("virtio GSO buffer drained after successful read")
 	}
 
 	return n, err
@@ -192,7 +196,7 @@ func (p *virtioGso) copyPacket(b []byte) (int, error) {
 	return copy(b, packet), nil
 }
 
-func (p *virtioGso) processGso() {
+func (p *virtioGso) processGso() error {
 
 	var vnetHeader net.VirtioNetHdr
 	vnetHeader.Decode(p.buffer)
@@ -205,10 +209,10 @@ func (p *virtioGso) processGso() {
 	p.header = vnetHeader
 
 	if len(packet) < 1 {
-		panic(fmt.Sprintf(
+		return fmt.Errorf(
 			"short read of virtio packet: got %d bytes after %d-byte header",
 			len(packet), net.VirtioNetHdrLen,
-		))
+		)
 	}
 
 	version := packet[0] >> 4
@@ -216,20 +220,20 @@ func (p *virtioGso) processGso() {
 	switch version {
 	case tcpip.IPv4:
 		if len(packet) < tcpip.MinIPv4HdrLen {
-			panic(fmt.Sprintf(
+			return fmt.Errorf(
 				"short read of virtio IPv4 header: got %d bytes, want at least %d",
 				len(packet), tcpip.MinIPv4HdrLen,
-			))
+			)
 		}
 	case tcpip.IPv6:
 		if len(packet) < tcpip.FixIPv6HdrLen {
-			panic(fmt.Sprintf(
+			return fmt.Errorf(
 				"short read of virtio IPv6 header: got %d bytes, want at least %d",
 				len(packet), tcpip.FixIPv6HdrLen,
-			))
+			)
 		}
 	default:
-		panic(fmt.Sprintf("invalid IP header version: %d", version))
+		return fmt.Errorf("invalid IP header version: %d", version)
 	}
 
 	if vnetHeader.GsoType == net.VirtioNetHdrGsoNone {
@@ -242,37 +246,37 @@ func (p *virtioGso) processGso() {
 		}
 
 		if int(total) > len(packet) {
-			panic(fmt.Sprintf(
+			return fmt.Errorf(
 				"short read of virtio IP packet: got %d bytes, want %d",
 				len(packet), total,
-			))
+			)
 		}
 
-		return
+		return nil
 	}
 
 	if version == tcpip.IPv4 {
 		if iphlen < tcpip.MinIPv4HdrLen || iphlen > tcpip.MaxIPv4HdrLen {
-			panic(fmt.Sprintf(
+			return fmt.Errorf(
 				"invalid IPv4 virtio header length: got %d bytes, want %d-%d",
 				iphlen, tcpip.MinIPv4HdrLen, tcpip.MaxIPv4HdrLen,
-			))
+			)
 		}
 		got := int((packet[0] & 0x0f) << 2)
 		if got != iphlen {
-			panic(fmt.Sprintf(
+			return fmt.Errorf(
 				"invalid IPv4 virtio header length: decoded %d bytes, want %d",
 				got, iphlen,
-			))
+			)
 		}
 
 		packet[10], packet[11] = 0, 0
 	} else {
 		if iphlen != tcpip.FixIPv6HdrLen {
-			panic(fmt.Sprintf(
+			return fmt.Errorf(
 				"invalid IPv6 virtio header length: got %d bytes, want %d",
 				iphlen, tcpip.FixIPv6HdrLen,
-			))
+			)
 		}
 	}
 
@@ -282,57 +286,57 @@ func (p *virtioGso) processGso() {
 	case net.VirtioNetHdrGsoTCPV4, net.VirtioNetHdrGsoTCPV6:
 
 		if vnetHeader.GsoType == net.VirtioNetHdrGsoTCPV6 && version != tcpip.IPv6 {
-			panic(fmt.Sprintf(
+			return fmt.Errorf(
 				"mismatched IPv6 version and GSO type: version=%d, gso_type=%d",
 				version, vnetHeader.GsoType,
-			))
+			)
 		}
 
 		if vnetHeader.GsoType == net.VirtioNetHdrGsoTCPV4 && version != tcpip.IPv4 {
-			panic(fmt.Sprintf(
+			return fmt.Errorf(
 				"mismatched IPv4 version and GSO type: version=%d, gso_type=%d",
 				version, vnetHeader.GsoType,
-			))
+			)
 		}
 
 		if trhlen < tcpip.MinTCPHdrLen {
-			panic(fmt.Sprintf(
+			return fmt.Errorf(
 				"invalid TCP header length: got %d bytes, want at least %d",
 				trhlen, tcpip.MinTCPHdrLen,
-			))
+			)
 		}
 
 		if trhlen > tcpip.MaxTCPHdrLen {
-			panic(fmt.Sprintf(
+			return fmt.Errorf(
 				"invalid TCP header length: got %d bytes, want at most %d",
 				trhlen, tcpip.MaxTCPHdrLen,
-			))
+			)
 		}
 
 		if len(packet) < int(vnetHeader.HdrLen) {
-			panic(fmt.Sprintf(
+			return fmt.Errorf(
 				"short read of virtio IP packet: got %d bytes, want at least %d",
 				len(packet), vnetHeader.HdrLen,
-			))
+			)
 		}
 
 		gotTCPHdrLen := int((packet[iphlen+12] >> 4) << 2)
 		if gotTCPHdrLen != trhlen {
-			panic(fmt.Sprintf(
+			return fmt.Errorf(
 				"invalid TCP header length: decoded %d bytes, want %d",
 				gotTCPHdrLen, trhlen,
-			))
+			)
 		}
 
 		if vnetHeader.CsumOffset != 16 {
-			panic(fmt.Sprintf(
+			return fmt.Errorf(
 				"invalid virtio TCP csum_offset: got %d, want 16",
 				vnetHeader.CsumOffset,
-			))
+			)
 		}
 
 		if vnetHeader.GsoSize == 0 {
-			panic("invalid virtio GSO size: got 0")
+			return errors.New("invalid virtio GSO size: got 0")
 		}
 
 		p.proto = tcpip.ProtoTCP
@@ -342,42 +346,42 @@ func (p *virtioGso) processGso() {
 	case net.VirtioNetHdrGsoUDPL4:
 
 		if trhlen != tcpip.FixUDPHdrLen {
-			panic(fmt.Sprintf(
+			return fmt.Errorf(
 				"invalid UDP header length: got %d bytes, want %d",
 				trhlen, tcpip.FixUDPHdrLen,
-			))
+			)
 		}
 
 		if len(packet) < int(vnetHeader.HdrLen) {
-			panic(fmt.Sprintf(
+			return fmt.Errorf(
 				"short read of virtio IP packet: got %d bytes, want at least %d",
 				len(packet), vnetHeader.HdrLen,
-			))
+			)
 		}
 
 		if vnetHeader.CsumOffset != 8 {
-			panic(fmt.Sprintf(
+			return fmt.Errorf(
 				"invalid virtio UDP csum_offset: got %d, want 8",
 				vnetHeader.CsumOffset,
-			))
+			)
 		}
 
 		if vnetHeader.GsoSize == 0 {
-			panic("invalid virtio GSO size: got 0")
+			return errors.New("invalid virtio GSO size: got 0")
 		}
 
 		p.proto = tcpip.ProtoUDP
 		cSumAt = vnetHeader.CsumStart + 8
 
 	default:
-		panic(fmt.Sprintf(
-			"unsupported virtio GSO type: got %d",
-			vnetHeader.GsoType,
-		))
+		return fmt.Errorf(
+			"unsupported virtio GSO type: got %d", vnetHeader.GsoType,
+		)
 	}
 
 	packet[cSumAt], packet[cSumAt+1] = 0, 0
 
 	p.offset = int(vnetHeader.HdrLen)
 	p.version = version
+	return nil
 }

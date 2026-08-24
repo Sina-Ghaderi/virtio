@@ -60,22 +60,22 @@ func TestNewVirtioGso(t *testing.T) {
 
 func TestProcessGso_Errors(t *testing.T) {
 	tests := []struct {
-		name       string
-		vhdr       net.VirtioNetHdr
-		packet     []byte
-		panicMatch string
+		name     string
+		vhdr     net.VirtioNetHdr
+		packet   []byte
+		errMatch string
 	}{
 		{
-			name:       "short read of virtio packet (len < 1)",
-			vhdr:       net.VirtioNetHdr{},
-			packet:     []byte{},
-			panicMatch: "short read of virtio packet",
+			name:     "short read of virtio packet (len < 1)",
+			vhdr:     net.VirtioNetHdr{},
+			packet:   []byte{},
+			errMatch: "short read of virtio packet",
 		},
 		{
-			name:       "short read of virtio ip header (IPv4 min len)",
-			vhdr:       net.VirtioNetHdr{},
-			packet:     make([]byte, 10),
-			panicMatch: "invalid IP header version",
+			name:     "short read of virtio ip header (IPv4 min len)",
+			vhdr:     net.VirtioNetHdr{},
+			packet:   make([]byte, 10),
+			errMatch: "invalid IP header version",
 		},
 		{
 			name: "invalid ip header version",
@@ -84,19 +84,19 @@ func TestProcessGso_Errors(t *testing.T) {
 				0x50, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 				0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 			},
-			panicMatch: "invalid IP header version",
+			errMatch: "invalid IP header version",
 		},
 		{
-			name:       "short read of virtio ip header (IPv4)",
-			vhdr:       net.VirtioNetHdr{},
-			packet:     []byte{0x40, 0, 0, 0, 0, 0},
-			panicMatch: "short read of virtio IPv4 header",
+			name:     "short read of virtio ip header (IPv4)",
+			vhdr:     net.VirtioNetHdr{},
+			packet:   []byte{0x40, 0, 0, 0, 0, 0},
+			errMatch: "short read of virtio IPv4 header",
 		},
 		{
-			name:       "short read of virtio ip header (IPv6)",
-			vhdr:       net.VirtioNetHdr{},
-			packet:     []byte{0x60, 0, 0, 0, 0, 0},
-			panicMatch: "short read of virtio IPv6 header",
+			name:     "short read of virtio ip header (IPv6)",
+			vhdr:     net.VirtioNetHdr{},
+			packet:   []byte{0x60, 0, 0, 0, 0, 0},
+			errMatch: "short read of virtio IPv6 header",
 		},
 		{
 			name: "GSO_NONE short read of virtio ip packet (IPv4 total len)",
@@ -109,7 +109,7 @@ func TestProcessGso_Errors(t *testing.T) {
 				binary.BigEndian.PutUint16(pkt[2:], 100)
 				return pkt
 			}(),
-			panicMatch: "short read of virtio IP packet",
+			errMatch: "short read of virtio IP packet",
 		},
 		{
 			name: "invalid ipv4 virtio header length (bounds)",
@@ -122,7 +122,7 @@ func TestProcessGso_Errors(t *testing.T) {
 				pkt[0] = 0x45
 				return pkt
 			}(),
-			panicMatch: "invalid IPv4 virtio header length",
+			errMatch: "invalid IPv4 virtio header length",
 		},
 		{
 			name: "invalid ipv4 virtio header length (mismatch IHL)",
@@ -135,7 +135,7 @@ func TestProcessGso_Errors(t *testing.T) {
 				pkt[0] = 0x45
 				return pkt
 			}(),
-			panicMatch: "invalid IPv4 virtio header length",
+			errMatch: "invalid IPv4 virtio header length",
 		},
 		{
 			name: "invalid ipv6 virtio header length",
@@ -148,7 +148,7 @@ func TestProcessGso_Errors(t *testing.T) {
 				pkt[0] = 0x60
 				return pkt
 			}(),
-			panicMatch: "invalid IPv6 virtio header length",
+			errMatch: "invalid IPv6 virtio header length",
 		},
 		{
 			name: "mismatched ipv6 version and gso type",
@@ -161,7 +161,7 @@ func TestProcessGso_Errors(t *testing.T) {
 				pkt[0] = 0x45
 				return pkt
 			}(),
-			panicMatch: "mismatched IPv6 version and GSO type",
+			errMatch: "mismatched IPv6 version and GSO type",
 		},
 		{
 			name: "mismatched ipv4 version and gso type",
@@ -174,7 +174,7 @@ func TestProcessGso_Errors(t *testing.T) {
 				pkt[0] = 0x60
 				return pkt
 			}(),
-			panicMatch: "mismatched IPv4 version and GSO type",
+			errMatch: "mismatched IPv4 version and GSO type",
 		},
 		{
 			name: "TCP invalid tcp header length (< Min)",
@@ -188,7 +188,7 @@ func TestProcessGso_Errors(t *testing.T) {
 				pkt[0] = 0x45
 				return pkt
 			}(),
-			panicMatch: "invalid TCP header length",
+			errMatch: "invalid TCP header length",
 		},
 		{
 			name: "TCP short read of virtio ip packet",
@@ -202,7 +202,7 @@ func TestProcessGso_Errors(t *testing.T) {
 				pkt[0] = 0x45
 				return pkt
 			}(),
-			panicMatch: "short read of virtio IP packet",
+			errMatch: "short read of virtio IP packet",
 		},
 		{
 			name: "TCP invalid tcp header length (from offset)",
@@ -217,7 +217,7 @@ func TestProcessGso_Errors(t *testing.T) {
 				pkt[20+12] = 0x60
 				return pkt
 			}(),
-			panicMatch: "invalid TCP header length",
+			errMatch: "invalid TCP header length",
 		},
 		{
 			name: "TCP invalid virtio tcp csum_offset",
@@ -233,7 +233,7 @@ func TestProcessGso_Errors(t *testing.T) {
 				pkt[20+12] = 0x50
 				return pkt
 			}(),
-			panicMatch: "invalid virtio TCP csum_offset",
+			errMatch: "invalid virtio TCP csum_offset",
 		},
 		{
 			name: "UDP invalid udp header length",
@@ -247,7 +247,7 @@ func TestProcessGso_Errors(t *testing.T) {
 				pkt[0] = 0x45
 				return pkt
 			}(),
-			panicMatch: "invalid UDP header length",
+			errMatch: "invalid UDP header length",
 		},
 		{
 			name: "UDP short read of virtio ip packet",
@@ -261,7 +261,7 @@ func TestProcessGso_Errors(t *testing.T) {
 				pkt[0] = 0x45
 				return pkt
 			}(),
-			panicMatch: "short read of virtio IP packet",
+			errMatch: "short read of virtio IP packet",
 		},
 		{
 			name: "UDP invalid virtio udp csum_offset",
@@ -276,7 +276,7 @@ func TestProcessGso_Errors(t *testing.T) {
 				pkt[0] = 0x45
 				return pkt
 			}(),
-			panicMatch: "invalid virtio UDP csum_offset",
+			errMatch: "invalid virtio UDP csum_offset",
 		},
 		{
 			name: "Unsupported GSO type",
@@ -289,7 +289,7 @@ func TestProcessGso_Errors(t *testing.T) {
 				pkt[0] = 0x45
 				return pkt
 			}(),
-			panicMatch: "unsupported virtio GSO type",
+			errMatch: "unsupported virtio GSO type",
 		},
 	}
 
@@ -298,23 +298,20 @@ func TestProcessGso_Errors(t *testing.T) {
 			p := newVirtioGso()
 			p.buffer = makeVntBuf(tt.vhdr, tt.packet)
 
-			defer func() {
-				r := recover()
-				if r == nil {
-					t.Fatalf("expected panic containing %q, got no panic", tt.panicMatch)
-				}
+			r := p.processGso()
+			if r == nil {
+				t.Fatalf("expected err containing %q, got no panic", tt.errMatch)
+			}
 
-				msg := fmt.Sprint(r)
-				if !strings.Contains(msg, tt.panicMatch) {
-					t.Fatalf(
-						"expected panic containing %q, got %q",
-						tt.panicMatch,
-						msg,
-					)
-				}
-			}()
+			msg := fmt.Sprint(r)
+			if !strings.Contains(msg, tt.errMatch) {
+				t.Fatalf(
+					"expected err containing %q, got %q",
+					tt.errMatch,
+					msg,
+				)
+			}
 
-			p.processGso()
 		})
 	}
 }
@@ -486,18 +483,15 @@ func TestRecv(t *testing.T) {
 		p := newVirtioGso()
 		go func() { w.Write([]byte{0x01, 0x02}) }()
 
-		defer func() {
-			r := recover()
-			if r == nil {
-				t.Fatalf("expected panic on short read of virtio header, got none")
-			}
-			msg := fmt.Sprint(r)
-			if !strings.Contains(msg, "short read of virtio header") {
-				t.Fatalf("expected panic to contain 'short read of virtio header', got %q", msg)
-			}
-		}()
+		_, rerr := p.recv(r, make([]byte, 100))
+		if rerr == nil {
+			t.Fatalf("expected panic on short read of virtio header, got none")
+		}
+		msg := fmt.Sprint(rerr)
+		if !strings.Contains(msg, "short read of virtio header") {
+			t.Fatalf("expected panic to contain 'short read of virtio header', got %q", msg)
+		}
 
-		p.recv(r, make([]byte, 100))
 	})
 
 	t.Run("Successful Read and Full Process", func(t *testing.T) {
@@ -560,17 +554,14 @@ func TestRecv(t *testing.T) {
 			pw.Close()
 		}()
 
-		defer func() {
-			r := recover()
-			if r == nil {
-				t.Fatalf("expected processGso to panic, got none")
-			}
-			msg := fmt.Sprint(r)
-			if !strings.Contains(msg, "short read of virtio IP packet") {
-				t.Fatalf("expected panic to contain 'short read of virtio ip packet', got %q", msg)
-			}
-		}()
+		_, r := p.recv(pr, make([]byte, 100))
+		if r == nil {
+			t.Fatalf("expected processGso to panic, got none")
+		}
+		msg := fmt.Sprint(r)
+		if !strings.Contains(msg, "short read of virtio IP packet") {
+			t.Fatalf("expected panic to contain 'short read of virtio ip packet', got %q", msg)
+		}
 
-		p.recv(pr, make([]byte, 100))
 	})
 }
